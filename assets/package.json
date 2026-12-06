@@ -29,7 +29,7 @@
     "classnames": "^2.5.1",
     "codemirror-lang-elixir": "^4.0.1",
     "date-fns": "^4.4.0",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "filesize": "^11.0.30",
     "html-react-parser": "^6.1.9",
     "icepick": "^2.4.0",
