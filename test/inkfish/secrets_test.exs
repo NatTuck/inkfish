@@ -306,4 +306,61 @@ defmodule Inkfish.SecretsTest do
     assert {:ok, :unlocked} = Secrets.on_admin_login(admin1, pass1)
     assert {:ok, "keep-me"} = Secrets.get("canvas_api_key")
   end
+
+  test "a lost bootstrap race returns race_lost" do
+    import Mimic
+    Mimic.copy(Inkfish.Secrets.Store)
+
+    {admin1, pass1} = admin_fixture()
+    {admin2, pass2} = admin_fixture()
+    {:ok, :bootstrapped} = Secrets.on_admin_login(admin1, pass1)
+    # Clear the wrap so the store is "initialized" only by its file, then
+    # pretend the file is gone so the bootstrap branch is taken; initialize
+    # still refuses because the real file exists.
+    Inkfish.Repo.delete_all(Inkfish.Secrets.SecretKeyWrap)
+    :ok = Inkfish.Secrets.Server.lock()
+    stub(Inkfish.Secrets.Store, :exists?, fn -> false end)
+
+    assert {:ok, :race_lost} = Secrets.on_admin_login(admin2, pass2)
+  end
+
+  test "rotation rolls the store back when the wrap transaction fails" do
+    import Mimic
+    Mimic.copy(Inkfish.Repo)
+
+    {admin, pass} = admin_fixture()
+    {:ok, :bootstrapped} = Secrets.on_admin_login(admin, pass)
+    :ok = Secrets.put("canvas_api_key", "value")
+
+    stub(Inkfish.Repo, :transaction, fn _ -> {:error, :db_down} end)
+
+    assert {:error, {:wrap_update_failed, :db_down}} =
+             Secrets.rotate(admin, pass)
+
+    # The store is back under the old key and the old wrap still opens it.
+    assert {:ok, "value"} = Secrets.get("canvas_api_key")
+    assert Secrets.get_wrap(admin.id) != nil
+
+    :ok = Inkfish.Secrets.Server.lock()
+    assert {:ok, :unlocked} = Secrets.on_admin_login(admin, pass)
+    assert {:ok, "value"} = Secrets.get("canvas_api_key")
+  end
+
+  test "rotation rolls the store back when the wrap transaction raises" do
+    import Mimic
+    Mimic.copy(Inkfish.Repo)
+
+    {admin, pass} = admin_fixture()
+    {:ok, :bootstrapped} = Secrets.on_admin_login(admin, pass)
+    :ok = Secrets.put("canvas_api_key", "value")
+
+    stub(Inkfish.Repo, :transaction, fn _ -> raise "db down" end)
+
+    assert {:error, {:wrap_update_failed, {:exception, _message}}} =
+             Secrets.rotate(admin, pass)
+
+    assert {:ok, "value"} = Secrets.get("canvas_api_key")
+    :ok = Inkfish.Secrets.Server.lock()
+    assert {:ok, :unlocked} = Secrets.on_admin_login(admin, pass)
+  end
 end

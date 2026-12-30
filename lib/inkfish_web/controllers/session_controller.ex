@@ -1,6 +1,8 @@
 defmodule InkfishWeb.SessionController do
   use InkfishWeb, :controller
 
+  require Logger
+
   alias Inkfish.Users
 
   def create(conn, %{"email" => email, "password" => pass}) do
@@ -15,9 +17,19 @@ defmodule InkfishWeb.SessionController do
         try do
           Inkfish.Secrets.on_admin_login(user, pass)
         rescue
-          _error -> :error
+          error ->
+            Logger.warning(
+              "secret store login hook failed: #{Exception.message(error)}"
+            )
+
+            :error
         catch
-          _kind, _reason -> :error
+          kind, reason ->
+            Logger.warning(
+              "secret store login hook failed: #{inspect(kind)} #{inspect(reason)}"
+            )
+
+            :error
         end
       end
 

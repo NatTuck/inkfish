@@ -17,6 +17,7 @@ defmodule Inkfish.Secrets.Server do
 
   @key_check_aad "inkfish-key-check-v1"
   @key_check_value "inkfish-key-check"
+  @default_timeout 5_000
 
   def start_link(_) do
     GenServer.start_link(__MODULE__, %{key: nil}, name: __MODULE__)
@@ -24,12 +25,12 @@ defmodule Inkfish.Secrets.Server do
 
   @doc "Whether the master key is currently in memory."
   def status() do
-    GenServer.call(__MODULE__, :status)
+    call(:status, :locked)
   end
 
   @doc "Drops the master key from memory."
   def lock() do
-    GenServer.call(__MODULE__, :lock)
+    call(:lock, :ok)
   end
 
   @doc """
@@ -38,7 +39,7 @@ defmodule Inkfish.Secrets.Server do
   error from reading the store.
   """
   def unlock(key) do
-    GenServer.call(__MODULE__, {:unlock, key})
+    call({:unlock, key}, {:error, :unavailable})
   end
 
   @doc """
@@ -46,7 +47,7 @@ defmodule Inkfish.Secrets.Server do
   facade to wrap the key for admin users.
   """
   def peek_key() do
-    GenServer.call(__MODULE__, :peek_key)
+    call(:peek_key, nil)
   end
 
   @doc """
@@ -54,7 +55,7 @@ defmodule Inkfish.Secrets.Server do
   `{:error, :not_found}`, or `{:error, reason}` if the store cannot be read.
   """
   def get(name) do
-    GenServer.call(__MODULE__, {:get, name})
+    call({:get, name}, {:error, :unavailable})
   end
 
   @doc """
@@ -62,7 +63,7 @@ defmodule Inkfish.Secrets.Server do
   `{:error, reason}`.
   """
   def put(name, value) do
-    GenServer.call(__MODULE__, {:put, name, value})
+    call({:put, name, value}, {:error, :unavailable})
   end
 
   @doc """
@@ -70,7 +71,7 @@ defmodule Inkfish.Secrets.Server do
   Works while locked because names and timestamps are not secrets.
   """
   def list() do
-    GenServer.call(__MODULE__, :list)
+    call(:list, {:error, :unavailable})
   end
 
   @doc """
@@ -78,7 +79,7 @@ defmodule Inkfish.Secrets.Server do
   adopts the key. Used for the initial bootstrap.
   """
   def initialize(key) do
-    GenServer.call(__MODULE__, {:initialize, key})
+    call({:initialize, key}, {:error, :unavailable})
   end
 
   @doc """
@@ -87,7 +88,24 @@ defmodule Inkfish.Secrets.Server do
   existing secrets can be decrypted first.
   """
   def rotate(new_key) do
-    GenServer.call(__MODULE__, {:rotate, new_key})
+    call({:rotate, new_key}, {:error, :unavailable})
+  end
+
+  # Every public call goes through here. When the GenServer is down, crashes,
+  # or times out, `GenServer.call/3` exits with the *request* in the exit
+  # reason -- and the request can carry the master key or a secret value.
+  # Callers like Bandit log 5xx exits via `Exception.format/3`, which would
+  # print that tuple, and `format_status/1` cannot see the caller's exit.
+  # Swallowing the exit and returning a plain error tuple keeps the secret out
+  # of logs, crash reports and dev error pages.
+  defp call(message, on_exit) do
+    GenServer.call(__MODULE__, message, timeout())
+  catch
+    :exit, _reason -> on_exit
+  end
+
+  defp timeout() do
+    Application.get_env(:inkfish, :secrets_call_timeout) || @default_timeout
   end
 
   ## GenServer callbacks
@@ -276,10 +294,12 @@ defmodule Inkfish.Secrets.Server do
   def format_status(status) do
     # Never let a crash report or :sys.get_status print the master key or a
     # secret value. The mailbox message carries them for unlock/initialize/
-    # rotate/put, so redact by tag rather than by exact tuple shape.
+    # rotate/put, so redact by tag rather than by exact tuple shape. The log
+    # (only populated under :sys.trace) also holds raw events, so drop it.
     Map.new(status, fn
       {:state, %{key: key} = state} -> {:state, %{state | key: redact(key)}}
       {:message, message} -> {:message, redact_message(message)}
+      {:log, _log} -> {:log, :redacted}
       other -> other
     end)
   end

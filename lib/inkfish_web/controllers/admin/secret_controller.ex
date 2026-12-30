@@ -182,6 +182,22 @@ defmodule InkfishWeb.Admin.SecretController do
           |> put_flash(:error, "Secret storage is locked; unlock it first.")
           |> redirect(to: ~p"/admin/secrets")
 
+        {:error, {:wrap_update_failed, reason}} ->
+          conn
+          |> put_flash(
+            :error,
+            "Could not rotate secret key: saving the new key wrap failed (#{inspect(reason)}). The store was rolled back to the previous key; nothing changed."
+          )
+          |> redirect(to: ~p"/admin/secrets")
+
+        {:error, {:wrap_update_failed_and_rollback_failed, reason, rb_reason}} ->
+          conn
+          |> put_flash(
+            :error,
+            "Could not rotate secret key (#{inspect(reason)}) and rolling the store back to the previous key also failed (#{inspect(rb_reason)}). The store is now encrypted under a key no admin wrap can open; restore the secrets file from backup or re-save every secret after unlocking."
+          )
+          |> redirect(to: ~p"/admin/secrets")
+
         {:error, reason} ->
           conn
           |> put_flash(

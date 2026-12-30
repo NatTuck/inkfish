@@ -10,7 +10,7 @@ defmodule Inkfish.SecretsHelpers do
   alias Inkfish.Repo
   alias Inkfish.Secrets.{SecretKeyWrap, Server, Store}
 
-  def reset_for_test() do
+  defp reset_for_test() do
     Server.lock()
     Repo.delete_all(SecretKeyWrap)
     File.rm(Store.file_path())

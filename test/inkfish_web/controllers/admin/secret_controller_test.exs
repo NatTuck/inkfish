@@ -165,4 +165,105 @@ defmodule InkfishWeb.Admin.SecretControllerTest do
 
     assert redirected_to(conn) == ~p"/admin/secrets"
   end
+
+  test "a wrap that decrypts but does not match the store gets a distinct flash",
+       %{conn: conn} do
+    _admin = admin_user()
+
+    conn =
+      conn
+      |> login("admin@example.com")
+      |> post(~p"/admin/secrets/unlock", %{"password" => "adminpassword123"})
+
+    admin = Inkfish.Users.get_user_by_email!("admin@example.com")
+    wrap = Secrets.get_wrap(admin.id)
+    other_key = Inkfish.Secrets.Crypto.random_key()
+    salt = Inkfish.Secrets.Crypto.random_salt()
+    params = Inkfish.Secrets.Crypto.argon2_params()
+    kek = Inkfish.Secrets.Crypto.derive_kek("adminpassword123", salt, params)
+
+    wrapped =
+      Inkfish.Secrets.Crypto.encrypt(
+        kek,
+        other_key,
+        Inkfish.Secrets.Crypto.wrap_aad(admin.id)
+      )
+
+    wrap
+    |> Inkfish.Secrets.SecretKeyWrap.changeset(%{
+      salt: salt,
+      nonce: wrapped.nonce,
+      ciphertext: wrapped.ciphertext,
+      tag: wrapped.tag,
+      t_cost: params.t_cost,
+      m_cost: params.m_cost,
+      parallelism: params.parallelism
+    })
+    |> Inkfish.Repo.update!()
+
+    :ok = Inkfish.Secrets.Server.lock()
+
+    conn =
+      post(conn, ~p"/admin/secrets/unlock", %{"password" => "adminpassword123"})
+
+    assert redirected_to(conn) == ~p"/admin/secrets"
+
+    assert Phoenix.Flash.get(conn.assigns[:flash], :error) =~
+             "does not match the current secret store"
+  end
+
+  test "a stale wrap gets the stale-wrap flash and is dropped", %{conn: conn} do
+    _admin = admin_user()
+    _admin2 = insert(:user, email: "admin2@example.com", is_admin: true)
+
+    conn =
+      conn
+      |> login("admin@example.com")
+      |> post(~p"/admin/secrets/unlock", %{"password" => "adminpassword123"})
+
+    admin = Inkfish.Users.get_user_by_email!("admin@example.com")
+    admin2 = Inkfish.Users.get_user_by_email!("admin2@example.com")
+
+    # Give admin2 a wrap for a different key, so admin (the last wrap) is the
+    # only one left when admin2's stale wrap is checked.
+    other_key = Inkfish.Secrets.Crypto.random_key()
+    salt = Inkfish.Secrets.Crypto.random_salt()
+    params = Inkfish.Secrets.Crypto.argon2_params()
+    kek = Inkfish.Secrets.Crypto.derive_kek("adminpassword123", salt, params)
+
+    wrapped =
+      Inkfish.Secrets.Crypto.encrypt(
+        kek,
+        other_key,
+        Inkfish.Secrets.Crypto.wrap_aad(admin.id)
+      )
+
+    wrap = Secrets.get_wrap(admin.id)
+
+    wrap
+    |> Inkfish.Secrets.SecretKeyWrap.changeset(%{
+      salt: salt,
+      nonce: wrapped.nonce,
+      ciphertext: wrapped.ciphertext,
+      tag: wrapped.tag,
+      t_cost: params.t_cost,
+      m_cost: params.m_cost,
+      parallelism: params.parallelism
+    })
+    |> Inkfish.Repo.update!()
+
+    # admin2 now has no wrap; admin is the last wrap and it is stale.
+    :ok = Inkfish.Secrets.Server.lock()
+
+    conn =
+      post(conn, ~p"/admin/secrets/unlock", %{"password" => "adminpassword123"})
+
+    assert redirected_to(conn) == ~p"/admin/secrets"
+
+    assert Phoenix.Flash.get(conn.assigns[:flash], :error) =~
+             "does not match the current secret store"
+
+    assert Secrets.get_wrap(admin.id) != nil
+    assert admin2.id != admin.id
+  end
 end

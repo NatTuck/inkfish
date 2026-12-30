@@ -142,4 +142,30 @@ defmodule Inkfish.Secrets.ServerTest do
     assert :ok = Server.unlock(new_key)
     assert {:ok, "secret-value"} = Server.get("canvas_api_key")
   end
+
+  test "a timed-out or dead server does not leak the request in an exit" do
+    key = Crypto.random_key()
+    :ok = Server.initialize(key)
+
+    old_timeout = Application.get_env(:inkfish, :secrets_call_timeout)
+    Application.put_env(:inkfish, :secrets_call_timeout, 10)
+    :sys.suspend(Server)
+
+    try do
+      assert {:error, :unavailable} =
+               Server.put("canvas_api_key", "SUPER-SECRET-VALUE")
+
+      assert {:error, :unavailable} = Server.unlock(key)
+      assert {:error, :unavailable} = Server.rotate(Crypto.random_key())
+      assert {:error, :unavailable} = Server.get("canvas_api_key")
+    after
+      :sys.resume(Server)
+
+      if old_timeout do
+        Application.put_env(:inkfish, :secrets_call_timeout, old_timeout)
+      else
+        Application.delete_env(:inkfish, :secrets_call_timeout)
+      end
+    end
+  end
 end

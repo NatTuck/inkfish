@@ -295,14 +295,20 @@ defmodule Inkfish.Secrets do
       # loudly because the store is then under a key no wrap can open.
       with :ok <- Server.rotate(new_key) do
         result =
-          Repo.transaction(fn ->
-            Repo.delete_all(SecretKeyWrap)
+          try do
+            Repo.transaction(fn ->
+              Repo.delete_all(SecretKeyWrap)
 
-            case insert_prepared_wrap(wrap) do
-              {:ok, new_wrap} -> new_wrap
-              {:error, reason} -> Repo.rollback(reason)
-            end
-          end)
+              case insert_prepared_wrap(wrap) do
+                {:ok, new_wrap} -> new_wrap
+                {:error, reason} -> Repo.rollback(reason)
+              end
+            end)
+          rescue
+            error -> {:error, {:exception, Exception.message(error)}}
+          catch
+            kind, reason -> {:error, {:caught, kind, reason}}
+          end
 
         case result do
           {:ok, _wrap} ->
