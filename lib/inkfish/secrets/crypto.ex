@@ -51,9 +51,15 @@ defmodule Inkfish.Secrets.Crypto do
   @doc """
   Decrypts a map produced by `encrypt/3`.
   """
-  def decrypt(key, %{nonce: nonce, ciphertext: ciphertext, tag: tag}, aad)
-      when is_binary(key) and byte_size(key) == @key_bytes and is_binary(nonce) and
-             is_binary(ciphertext) and is_binary(tag) and is_binary(aad) do
+  def decrypt(
+        key,
+        %{nonce: nonce, ciphertext: ciphertext, tag: tag},
+        aad
+      )
+      when is_binary(key) and byte_size(key) == @key_bytes and
+             is_binary(nonce) and byte_size(nonce) == @nonce_bytes and
+             is_binary(ciphertext) and is_binary(tag) and
+             byte_size(tag) == @tag_bytes and is_binary(aad) do
     case :crypto.crypto_one_time_aead(
            :aes_256_gcm,
            key,

@@ -39,6 +39,50 @@ defmodule Inkfish.Secrets.ServerTest do
     assert doc.key_check != nil
   end
 
+  test "initialize refuses to overwrite an existing store" do
+    key = Crypto.random_key()
+    :ok = Server.initialize(key)
+    :ok = Server.put("canvas_api_key", "keep-me")
+    :ok = Server.lock()
+
+    other_key = Crypto.random_key()
+    assert {:error, :exists} = Server.initialize(other_key)
+    assert Server.status() == :locked
+
+    assert :ok = Server.unlock(key)
+    assert {:ok, "keep-me"} = Server.get("canvas_api_key")
+  end
+
+  test "put repairs a missing key check" do
+    key = Crypto.random_key()
+    :ok = Server.initialize(key)
+
+    # Simulate a store whose key check was lost: it is the state an
+    # unlock-with-no-store-file leaves behind.
+    File.write!(
+      Store.file_path(),
+      ~s({"version":1,"key_check":null,"secrets":{}})
+    )
+
+    :ok = Server.put("canvas_api_key", "value")
+
+    assert {:ok, doc} = Store.load()
+    assert doc.key_check != nil
+
+    :ok = Server.lock()
+    assert {:error, :wrong_key} = Server.unlock(Crypto.random_key())
+    assert :ok = Server.unlock(key)
+  end
+
+  test "format_status redacts the key" do
+    key = Crypto.random_key()
+    :ok = Server.initialize(key)
+
+    status = Server.format_status(%{state: %{key: key}, message: nil})
+    assert status.state.key == "[REDACTED]"
+    refute inspect(status) =~ Base.encode64(key)
+  end
+
   test "unlock accepts the matching key and rejects another" do
     key = Crypto.random_key()
     :ok = Server.initialize(key)

@@ -19,10 +19,19 @@ defmodule InkfishWeb.Admin.SecretController do
     )
   end
 
+  # Shown in the page rather than swallowed: a corrupt store must not look like
+  # an empty one.
+  defp secrets_or_error() do
+    case Secrets.list() do
+      {:ok, items} -> items
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   def unlock(conn, %{"password" => password}) do
     user = conn.assigns[:current_user]
 
-    if User.valid_password?(user, password) do
+    if is_binary(password) and User.valid_password?(user, password) do
       case Secrets.on_admin_login(user, password) do
         {:ok, :unlocked} ->
           conn
@@ -42,6 +51,14 @@ defmodule InkfishWeb.Admin.SecretController do
           |> put_flash(
             :info,
             "Secret storage unlocked; your key wrap was refreshed."
+          )
+          |> redirect(to: ~p"/admin/secrets")
+
+        {:ok, :stale_wrap} ->
+          conn
+          |> put_flash(
+            :error,
+            "Secret storage is locked and your key wrap is stale (it no longer matches the store). Ask an admin whose wrap is current to unlock it; you'll be wrapped again on your next login."
           )
           |> redirect(to: ~p"/admin/secrets")
 
@@ -83,8 +100,8 @@ defmodule InkfishWeb.Admin.SecretController do
   end
 
   def put_secret(conn, %{"secret" => %{"name" => name, "value" => value}}) do
-    name = String.trim(name || "")
-    value = value || ""
+    name = if is_binary(name), do: String.trim(name), else: ""
+    value = if is_binary(value), do: value, else: ""
 
     cond do
       not Regex.match?(~r/^[a-z0-9_]+$/, name) ->
@@ -129,7 +146,7 @@ defmodule InkfishWeb.Admin.SecretController do
   def rotate(conn, %{"password" => password}) do
     user = conn.assigns[:current_user]
 
-    if User.valid_password?(user, password) do
+    if is_binary(password) and User.valid_password?(user, password) do
       case Secrets.rotate(user, password) do
         {:ok, :rotated} ->
           conn
@@ -163,12 +180,5 @@ defmodule InkfishWeb.Admin.SecretController do
     conn
     |> put_flash(:error, "Password is required.")
     |> redirect(to: ~p"/admin/secrets")
-  end
-
-  defp secrets_or_error() do
-    case Secrets.list() do
-      {:ok, items} -> items
-      {:error, _reason} -> []
-    end
   end
 end

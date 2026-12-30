@@ -47,6 +47,11 @@ config :logger, :console,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+# Never write the secret store's values to the request log. Phoenix's default
+# list is ["password", "token"]; the admin secrets form posts `secret[value]`,
+# whose key does not match either.
+config :phoenix, :filter_parameters, ["password", "token", "secret", "value"]
+
 # Force a default time zone.
 config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
 config :inkfish, :time_zone, "America/New_York"

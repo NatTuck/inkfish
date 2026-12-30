@@ -50,25 +50,30 @@
 <div class="card mb-3">
   <div class="card-body">
     <h2 class="h4">Secrets</h2>
-    <%= if @secrets == [] do %>
-      <p class="text-muted">No secrets are stored yet.</p>
-    <% else %>
-      <table class="table table-striped">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Last updated</th>
-          </tr>
-        </thead>
-        <tbody>
-          <%= for secret <- @secrets do %>
+    <%= case @secrets do %>
+      <% {:error, reason} -> %>
+        <div class="alert alert-danger">
+          Could not read the secret store: {inspect(reason)}
+        </div>
+      <% [] -> %>
+        <p class="text-muted">No secrets are stored yet.</p>
+      <% items -> %>
+        <table class="table table-striped">
+          <thead>
             <tr>
-              <td>{secret.name}</td>
-              <td>{secret.updated_at || "—"}</td>
+              <th>Name</th>
+              <th>Last updated</th>
             </tr>
-          <% end %>
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            <%= for secret <- items do %>
+              <tr>
+                <td>{secret.name}</td>
+                <td>{secret.updated_at || "—"}</td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
     <% end %>
 
     <h3 class="h5">Set a secret</h3>

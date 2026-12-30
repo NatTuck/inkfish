@@ -101,11 +101,22 @@ defmodule Inkfish.Secrets do
     kek = Crypto.derive_kek(password, salt, params)
     wrapped = Crypto.encrypt(kek, key, Crypto.wrap_aad(user.id))
 
-    with :ok <- Server.initialize(key),
-         {:ok, _wrap} <- insert_wrap(user.id, salt, wrapped, params) do
-      {:ok, :bootstrapped}
-    else
-      {:error, reason} -> {:error, reason}
+    case Server.initialize(key) do
+      :ok ->
+        with {:ok, _wrap} <- insert_wrap(user.id, salt, wrapped, params) do
+          {:ok, :bootstrapped}
+        else
+          {:error, reason} -> {:error, reason}
+        end
+
+      {:error, :exists} ->
+        # Another admin bootstrapped the store between our check and now. Do
+        # not clobber it; this admin has no wrap yet and can be wrapped once
+        # someone unlocks the store.
+        {:ok, :locked_no_wrap}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -123,9 +134,16 @@ defmodule Inkfish.Secrets do
             # The wrap decrypts but no longer matches the store (for example
             # the master key was rotated while this wrap was left behind).
             # Drop the stale wrap and leave the store locked; the admin will
-            # be wrapped on a later login while the store is unlocked.
-            _ = Repo.delete(wrap)
-            {:ok, :stale_wrap}
+            # be wrapped on a later login while the store is unlocked. Never
+            # drop the last wrap, though: it may be the only copy of the key
+            # (e.g. the store file was replaced) and deleting it would make
+            # the secrets permanently unrecoverable.
+            if last_wrap_for?(user.id) do
+              {:error, :wrong_key}
+            else
+              _ = Repo.delete(wrap)
+              {:ok, :stale_wrap}
+            end
 
           {:error, reason} ->
             {:error, reason}
@@ -259,17 +277,31 @@ defmodule Inkfish.Secrets do
       new_key = Crypto.random_key()
       wrap = prepare_wrap(actor, new_key, password)
 
-      with :ok <- Server.rotate(new_key),
-           :ok <- delete_all_wraps(),
-           {:ok, _wrap} <- insert_prepared_wrap(wrap) do
-        {:ok, :rotated}
+      # The store is rotated first (atomically, in the GenServer) and the
+      # wraps are replaced in a single transaction afterwards. There is no way
+      # to make a file write and a DB transaction atomic together, so this
+      # order is chosen for the safer failure: if the transaction fails the
+      # old wraps are restored (not deleted), the store is already under the
+      # new key, and the in-memory key is still held, so the next admin login
+      # while unlocked rewraps them for the new key. The error is returned so
+      # the admin can retry.
+      with :ok <- Server.rotate(new_key) do
+        result =
+          Repo.transaction(fn ->
+            Repo.delete_all(SecretKeyWrap)
+
+            case insert_prepared_wrap(wrap) do
+              {:ok, new_wrap} -> new_wrap
+              {:error, reason} -> Repo.rollback(reason)
+            end
+          end)
+
+        case result do
+          {:ok, _wrap} -> {:ok, :rotated}
+          {:error, reason} -> {:error, reason}
+        end
       end
     end
-  end
-
-  defp delete_all_wraps() do
-    Repo.delete_all(SecretKeyWrap)
-    :ok
   end
 
   defp prepare_wrap(user, key, password) do
@@ -291,8 +323,16 @@ defmodule Inkfish.Secrets do
   end
 
   defp insert_prepared_wrap(attrs) do
-    %SecretKeyWrap{}
-    |> SecretKeyWrap.changeset(attrs)
+    attrs.user_id
+    |> SecretKeyWrap.owned_changeset(%{
+      salt: attrs.salt,
+      nonce: attrs.nonce,
+      ciphertext: attrs.ciphertext,
+      tag: attrs.tag,
+      t_cost: attrs.t_cost,
+      m_cost: attrs.m_cost,
+      parallelism: attrs.parallelism
+    })
     |> Repo.insert()
   end
 
@@ -303,17 +343,12 @@ defmodule Inkfish.Secrets do
   end
 
   def list_wraps() do
-    Repo.all(from w in SecretKeyWrap, preload: [:user], order_by: w.user_id)
-  end
-
-  def wrapped_admin_ids() do
-    Repo.all(from w in SecretKeyWrap, select: w.user_id)
+    Repo.all(from w in SecretKeyWrap, order_by: w.user_id)
   end
 
   defp insert_wrap(user_id, salt, wrapped, params) do
-    %SecretKeyWrap{}
-    |> SecretKeyWrap.changeset(%{
-      user_id: user_id,
+    user_id
+    |> SecretKeyWrap.owned_changeset(%{
       salt: salt,
       nonce: wrapped.nonce,
       ciphertext: wrapped.ciphertext,

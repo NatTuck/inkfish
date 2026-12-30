@@ -93,18 +93,11 @@ defmodule InkfishWeb.UserController do
     else
       case Users.update_user_password(user, user_params) do
         {:ok, user} ->
-          if user.is_admin do
-            case user_params["password"] do
-              new_pass when is_binary(new_pass) and new_pass != "" ->
-                _ = Inkfish.Secrets.on_password_changed(user, new_pass)
-
-              _other ->
-                :ok
-            end
-          end
+          flash = password_change_secret_flash(user, user_params)
 
           conn
           |> put_flash(:info, "Password updated successfully.")
+          |> maybe_put_secret_flash(flash)
           |> put_session(:user_return_to, ~p"/users/#{user.id}")
           |> redirect(to: ~p"/users/#{user}")
 
@@ -132,5 +125,35 @@ defmodule InkfishWeb.UserController do
         |> assign(:password_changeset, Users.change_user_password(user))
         |> render(:edit, user: user, changeset: changeset)
     end
+  end
+
+  # Rewrap the admin's copy of the master key under the new password. If that
+  # cannot happen the password has still changed, so tell the admin plainly
+  # that their wrapped key is now stale and how to fix it.
+  defp password_change_secret_flash(user, user_params) do
+    if user.is_admin do
+      case user_params["password"] do
+        new_pass when is_binary(new_pass) and new_pass != "" ->
+          case Inkfish.Secrets.on_password_changed(user, new_pass) do
+            {:ok, _} ->
+              nil
+
+            {:error, reason} ->
+              "Your password changed, but the secret storage key wrap could not be updated (" <>
+                "#{inspect(reason)}). Log in again while the secret store is unlocked to refresh it."
+          end
+
+        _other ->
+          nil
+      end
+    else
+      nil
+    end
+  end
+
+  defp maybe_put_secret_flash(conn, nil), do: conn
+
+  defp maybe_put_secret_flash(conn, message) do
+    put_flash(conn, :error, message)
   end
 end

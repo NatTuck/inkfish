@@ -34,7 +34,6 @@ defmodule Inkfish.Secrets.SecretKeyWrap do
   def changeset(wrap, attrs) do
     wrap
     |> cast(attrs, [
-      :user_id,
       :salt,
       :nonce,
       :ciphertext,
@@ -55,5 +54,14 @@ defmodule Inkfish.Secrets.SecretKeyWrap do
     ])
     |> unique_constraint(:user_id)
     |> foreign_key_constraint(:user_id)
+  end
+
+  @doc """
+  Builds a changeset for a wrap owned by `user`. `user_id` is set explicitly
+  rather than cast, per the project's Ecto conventions.
+  """
+  def owned_changeset(user_id, attrs) when is_integer(user_id) do
+    %__MODULE__{user_id: user_id}
+    |> changeset(attrs)
   end
 end

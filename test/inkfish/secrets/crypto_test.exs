@@ -38,6 +38,32 @@ defmodule Inkfish.Secrets.CryptoTest do
              Crypto.decrypt(key, encrypted, Crypto.secret_aad("other_name"))
   end
 
+  test "decrypt rejects malformed nonce or tag instead of raising" do
+    key = Crypto.random_key()
+    encrypted = Crypto.encrypt(key, "s3cr3t", Crypto.secret_aad("name"))
+
+    assert {:error, :decrypt_failed} =
+             Crypto.decrypt(
+               key,
+               %{encrypted | nonce: <<>>},
+               Crypto.secret_aad("name")
+             )
+
+    assert {:error, :decrypt_failed} =
+             Crypto.decrypt(
+               key,
+               %{encrypted | tag: <<>>},
+               Crypto.secret_aad("name")
+             )
+
+    assert {:error, :decrypt_failed} =
+             Crypto.decrypt(
+               key,
+               %{encrypted | nonce: <<1>>},
+               Crypto.secret_aad("name")
+             )
+  end
+
   test "derive_kek is deterministic for a salt and params" do
     salt = Crypto.random_salt()
     params = Crypto.argon2_params()

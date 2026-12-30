@@ -154,7 +154,8 @@ defmodule Inkfish.Secrets.Server do
            :ok <-
              Store.save(Store.dir(), %{
                doc
-               | secrets: Map.put(doc.secrets, name, entry)
+               | key_check: doc.key_check || key_check(state.key),
+                 secrets: Map.put(doc.secrets, name, entry)
              }) do
         :ok
       end
@@ -184,11 +185,17 @@ defmodule Inkfish.Secrets.Server do
 
   def handle_call({:initialize, key}, _from, state) do
     if is_binary(key) and byte_size(key) == Crypto.key_bytes() do
-      doc = %{key_check: key_check(key), secrets: %{}}
+      if Store.exists?() do
+        # Never clobber an existing store; a concurrent bootstrap race must not
+        # wipe secrets that were already written under the first key.
+        {:reply, {:error, :exists}, state}
+      else
+        doc = %{key_check: key_check(key), secrets: %{}}
 
-      case Store.save(Store.dir(), doc) do
-        :ok -> {:reply, :ok, %{state | key: key}}
-        {:error, reason} -> {:reply, {:error, reason}, state}
+        case Store.save(Store.dir(), doc) do
+          :ok -> {:reply, :ok, %{state | key: key}}
+          {:error, reason} -> {:reply, {:error, reason}, state}
+        end
       end
     else
       {:reply, {:error, :bad_key}, state}
@@ -264,4 +271,17 @@ defmodule Inkfish.Secrets.Server do
       end
     end
   end
+
+  @impl true
+  def format_status(status) do
+    # Never let a crash report or :sys.get_status print the master key.
+    Map.new(status, fn
+      {:state, %{key: key} = state} -> {:state, %{state | key: redact(key)}}
+      {:message, {:put, _name, _value}} -> {:message, :put}
+      other -> other
+    end)
+  end
+
+  defp redact(nil), do: nil
+  defp redact(_key), do: "[REDACTED]"
 end
