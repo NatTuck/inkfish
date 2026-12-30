@@ -76,15 +76,23 @@ defmodule Inkfish.Secrets.Store do
   end
 
   defp write_private(path, body) do
-    case File.open(path, [:write, :binary, :exclusive]) do
-      {:ok, io} ->
+    # The directory is already 0700, so nobody else can traverse into it while
+    # the freshly created temp file is briefly at the default umask. Restrict
+    # the file itself to 0600 before anything is written to it.
+    case :file.open(path, [:write, :binary, :exclusive]) do
+      {:ok, fd} ->
         result =
-          with :ok <- File.chmod(path, 0o600) do
-            IO.binwrite(io, body)
+          with :ok <- :file.change_mode(path, 0o600),
+               :ok <- :file.write(fd, body) do
+            :file.sync(fd)
           end
 
-        File.close(io)
-        result
+        close_result = :file.close(fd)
+
+        case result do
+          :ok -> close_result
+          error -> error
+        end
 
       {:error, reason} ->
         {:error, reason}

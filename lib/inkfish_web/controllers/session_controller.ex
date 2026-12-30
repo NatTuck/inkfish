@@ -9,9 +9,16 @@ defmodule InkfishWeb.SessionController do
     if user do
       # If this is an admin, hand their password to the secret store for the
       # moment we have it so it can unlock (or bootstrap) the master key and
-      # wrap it for them. Failure never blocks the login.
+      # wrap it for them. Failure must never block the login, so catch
+      # anything the hook raises.
       if user.is_admin do
-        _ = Inkfish.Secrets.on_admin_login(user, pass)
+        try do
+          Inkfish.Secrets.on_admin_login(user, pass)
+        rescue
+          _error -> :error
+        catch
+          _kind, _reason -> :error
+        end
       end
 
       conn

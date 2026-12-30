@@ -91,6 +91,9 @@ defmodule Inkfish.Secrets do
 
       server_status == :unlocked ->
         ensure_wrap_for_unlocked(user, password, wrap)
+
+      true ->
+        {:ok, :unknown}
     end
   end
 
@@ -113,7 +116,7 @@ defmodule Inkfish.Secrets do
         # Another admin bootstrapped the store between our check and now. Do
         # not clobber it; this admin has no wrap yet and can be wrapped once
         # someone unlocks the store.
-        {:ok, :locked_no_wrap}
+        {:ok, :race_lost}
 
       {:error, reason} ->
         {:error, reason}
@@ -226,7 +229,14 @@ defmodule Inkfish.Secrets do
         end
 
       _other ->
-        {:error, :locked}
+        # Store is locked. If this admin has no wrap there is nothing to
+        # rewrap and nothing to warn about; if they do have one it is now
+        # stale (encrypted under the old password).
+        if get_wrap(user.id) == nil do
+          {:ok, :no_wrap}
+        else
+          {:error, :locked}
+        end
     end
   end
 
@@ -274,17 +284,15 @@ defmodule Inkfish.Secrets do
     if locked?() do
       {:error, :locked}
     else
+      old_key = Server.peek_key()
       new_key = Crypto.random_key()
       wrap = prepare_wrap(actor, new_key, password)
 
-      # The store is rotated first (atomically, in the GenServer) and the
-      # wraps are replaced in a single transaction afterwards. There is no way
-      # to make a file write and a DB transaction atomic together, so this
-      # order is chosen for the safer failure: if the transaction fails the
-      # old wraps are restored (not deleted), the store is already under the
-      # new key, and the in-memory key is still held, so the next admin login
-      # while unlocked rewraps them for the new key. The error is returned so
-      # the admin can retry.
+      # The store file and the wraps table cannot be updated atomically
+      # together. Rotate the store first, then replace the wraps in a single
+      # transaction. If the transaction fails, roll the store back to the old
+      # key so the surviving wraps still match; if even that fails, say so
+      # loudly because the store is then under a key no wrap can open.
       with :ok <- Server.rotate(new_key) do
         result =
           Repo.transaction(fn ->
@@ -297,8 +305,19 @@ defmodule Inkfish.Secrets do
           end)
 
         case result do
-          {:ok, _wrap} -> {:ok, :rotated}
-          {:error, reason} -> {:error, reason}
+          {:ok, _wrap} ->
+            {:ok, :rotated}
+
+          {:error, reason} ->
+            case Server.rotate(old_key) do
+              :ok ->
+                {:error, {:wrap_update_failed, reason}}
+
+              {:error, rollback_reason} ->
+                {:error,
+                 {:wrap_update_failed_and_rollback_failed, reason,
+                  rollback_reason}}
+            end
         end
       end
     end
@@ -384,16 +403,5 @@ defmodule Inkfish.Secrets do
       Repo.exists?(from w in SecretKeyWrap, where: w.user_id != ^user_id)
 
     has_wrap and not other_wrap
-  end
-
-  @doc """
-  Test helper: forget the in-memory key and clear the on-disk store and wraps.
-  """
-  def reset_for_test() do
-    Server.lock()
-    Repo.delete_all(SecretKeyWrap)
-    dir = Store.dir()
-    File.rm(Store.file_path(dir))
-    :ok
   end
 end

@@ -69,7 +69,7 @@
             <%= for secret <- items do %>
               <tr>
                 <td>{secret.name}</td>
-                <td>{secret.updated_at || "—"}</td>
+                <td class="human-date">{secret.updated_at || "—"}</td>
               </tr>
             <% end %>
           </tbody>

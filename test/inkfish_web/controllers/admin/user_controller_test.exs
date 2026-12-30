@@ -74,6 +74,21 @@ defmodule InkfishWeb.Admin.UserControllerTest do
         get(conn, ~p"/admin/users/#{user}")
       end
     end
+
+    test "refuses to delete yourself", %{conn: conn} do
+      # alice is the logged-in admin (id 1); deleting user 1 is refused
+      conn =
+        conn
+        |> login("alice@example.com")
+        |> delete(~p"/admin/users/1")
+
+      assert redirected_to(conn) == ~p"/admin/users"
+
+      assert Phoenix.Flash.get(conn.assigns[:flash], :error) =~
+               "can't delete yourself"
+
+      assert Inkfish.Users.get_user(1)
+    end
   end
 
   defp create_user(_) do

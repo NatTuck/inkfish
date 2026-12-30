@@ -62,6 +62,14 @@ defmodule InkfishWeb.Admin.SecretController do
           )
           |> redirect(to: ~p"/admin/secrets")
 
+        {:ok, :race_lost} ->
+          conn
+          |> put_flash(
+            :error,
+            "Another admin initialized secret storage first. Ask them to unlock it, then log in again to be wrapped."
+          )
+          |> redirect(to: ~p"/admin/secrets")
+
         {:ok, :locked_no_wrap} ->
           conn
           |> put_flash(
@@ -70,11 +78,24 @@ defmodule InkfishWeb.Admin.SecretController do
           )
           |> redirect(to: ~p"/admin/secrets")
 
+        {:ok, :unknown} ->
+          conn
+          |> put_flash(:error, "Secret storage is in an unknown state.")
+          |> redirect(to: ~p"/admin/secrets")
+
         {:error, :unwrap_failed} ->
           conn
           |> put_flash(
             :error,
             "Could not unlock secret storage with that password."
+          )
+          |> redirect(to: ~p"/admin/secrets")
+
+        {:error, :wrong_key} ->
+          conn
+          |> put_flash(
+            :error,
+            "Your key wrap decrypts but does not match the current secret store (the store may have been restored from a backup or rotated elsewhere). The secrets cannot be unlocked until a wrap that matches the store is available."
           )
           |> redirect(to: ~p"/admin/secrets")
 

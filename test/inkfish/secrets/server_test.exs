@@ -83,6 +83,24 @@ defmodule Inkfish.Secrets.ServerTest do
     refute inspect(status) =~ Base.encode64(key)
   end
 
+  test "format_status redacts key material from every mailbox message shape" do
+    key = Crypto.random_key()
+
+    for message <- [
+          {:unlock, key},
+          {:initialize, key},
+          {:rotate, key},
+          {:put, "canvas_api_key", "secret-value"},
+          {:get, "canvas_api_key"}
+        ] do
+      status = Server.format_status(%{state: %{key: key}, message: message})
+
+      assert status.state.key == "[REDACTED]"
+      refute inspect(status) =~ "secret-value"
+      refute inspect(status) =~ inspect(key)
+    end
+  end
+
   test "unlock accepts the matching key and rejects another" do
     key = Crypto.random_key()
     :ok = Server.initialize(key)

@@ -274,13 +274,22 @@ defmodule Inkfish.Secrets.Server do
 
   @impl true
   def format_status(status) do
-    # Never let a crash report or :sys.get_status print the master key.
+    # Never let a crash report or :sys.get_status print the master key or a
+    # secret value. The mailbox message carries them for unlock/initialize/
+    # rotate/put, so redact by tag rather than by exact tuple shape.
     Map.new(status, fn
       {:state, %{key: key} = state} -> {:state, %{state | key: redact(key)}}
-      {:message, {:put, _name, _value}} -> {:message, :put}
+      {:message, message} -> {:message, redact_message(message)}
       other -> other
     end)
   end
+
+  defp redact_message(message)
+       when is_tuple(message) and tuple_size(message) > 0 do
+    elem(message, 0)
+  end
+
+  defp redact_message(_message), do: :redacted
 
   defp redact(nil), do: nil
   defp redact(_key), do: "[REDACTED]"

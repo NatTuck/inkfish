@@ -5,25 +5,15 @@ defmodule Inkfish.SecretsTest do
   alias Inkfish.Secrets
 
   setup do
-    dir =
-      Path.join(
-        "/tmp/ex_unit",
-        "secrets-test-#{System.unique_integer([:positive])}"
-      )
-
-    old_dir = Application.get_env(:inkfish, :secrets_dir)
-    Application.put_env(:inkfish, :secrets_dir, dir)
-    Secrets.reset_for_test()
+    state = Inkfish.SecretsHelpers.setup_dir("secrets-test")
 
     on_exit(fn ->
       # on_exit runs outside the SQL sandbox, so only clean up in-memory and
       # filesystem state here; the DB rows roll back with the test.
-      Inkfish.Secrets.Server.lock()
-      Application.put_env(:inkfish, :secrets_dir, old_dir)
-      File.rm_rf!(dir)
+      Inkfish.SecretsHelpers.cleanup(state)
     end)
 
-    %{dir: dir}
+    %{dir: elem(state, 0)}
   end
 
   defp admin_fixture(password \\ "adminpassword123") do
@@ -264,5 +254,56 @@ defmodule Inkfish.SecretsTest do
 
     refute updated.is_admin
     assert Secrets.get_wrap(admin2.id) == nil
+  end
+
+  test "deleting the last wrapped admin is refused" do
+    {admin, pass} = admin_fixture()
+    {:ok, :bootstrapped} = Secrets.on_admin_login(admin, pass)
+
+    assert {:error, msg} = Inkfish.Users.delete_user(admin)
+    assert msg =~ "last admin with a wrapped secret key"
+    assert Inkfish.Users.get_user!(admin.id)
+  end
+
+  test "a password change with no wrap while locked is a no-op, not an error" do
+    {admin, _pass} = admin_fixture()
+
+    # A second admin bootstraps so the first has no wrap and the store is locked.
+    {admin2, pass2} = admin_fixture()
+    {:ok, :bootstrapped} = Secrets.on_admin_login(admin2, pass2)
+    :ok = Inkfish.Secrets.Server.lock()
+
+    assert Secrets.get_wrap(admin.id) == nil
+
+    assert {:ok, :no_wrap} =
+             Secrets.on_password_changed(admin, "newpassword1234")
+  end
+
+  test "a password change with a wrap while locked reports locked" do
+    {admin, pass} = admin_fixture()
+    {:ok, :bootstrapped} = Secrets.on_admin_login(admin, pass)
+    :ok = Inkfish.Secrets.Server.lock()
+
+    assert {:error, :locked} =
+             Secrets.on_password_changed(admin, "newpassword1234")
+  end
+
+  test "a concurrent bootstrap does not clobber an existing store" do
+    {admin1, pass1} = admin_fixture()
+    {admin2, pass2} = admin_fixture()
+    {:ok, :bootstrapped} = Secrets.on_admin_login(admin1, pass1)
+    :ok = Secrets.put("canvas_api_key", "keep-me")
+
+    # Simulate the race: the store exists but admin2 sees no wrap and a locked
+    # server. Initializing again must fail rather than wipe the store.
+    :ok = Inkfish.Secrets.Server.lock()
+
+    assert {:error, :exists} =
+             Inkfish.Secrets.Server.initialize(Secrets.Crypto.random_key())
+
+    assert {:ok, :locked_no_wrap} = Secrets.on_admin_login(admin2, pass2)
+
+    assert {:ok, :unlocked} = Secrets.on_admin_login(admin1, pass1)
+    assert {:ok, "keep-me"} = Secrets.get("canvas_api_key")
   end
 end

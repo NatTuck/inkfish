@@ -5,23 +5,13 @@ defmodule InkfishWeb.UserControllerTest do
   alias Inkfish.Secrets
 
   setup do
-    dir =
-      Path.join(
-        "/tmp/ex_unit",
-        "secrets-userctrl-#{System.unique_integer([:positive])}"
-      )
-
-    old_dir = Application.get_env(:inkfish, :secrets_dir)
-    Application.put_env(:inkfish, :secrets_dir, dir)
-    Secrets.reset_for_test()
+    state = Inkfish.SecretsHelpers.setup_dir("secrets-userctrl")
 
     on_exit(fn ->
-      Secrets.Server.lock()
-      Application.put_env(:inkfish, :secrets_dir, old_dir)
-      File.rm_rf!(dir)
+      Inkfish.SecretsHelpers.cleanup(state)
     end)
 
-    %{dir: dir}
+    %{dir: elem(state, 0)}
   end
 
   describe "edit user" do
