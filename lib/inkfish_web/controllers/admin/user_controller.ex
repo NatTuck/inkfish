@@ -38,17 +38,26 @@ defmodule InkfishWeb.Admin.UserController do
 
   def delete(conn, %{"id" => id}) do
     user = Users.get_user!(id)
+    current = conn.assigns[:current_user]
 
-    case Users.delete_user(user) do
-      {:ok, _user} ->
+    cond do
+      current && current.id == user.id ->
         conn
-        |> put_flash(:info, "User deleted successfully.")
+        |> put_flash(:error, "You can't delete yourself.")
         |> redirect(to: ~p"/admin/users")
 
-      {:error, msg} ->
-        conn
-        |> put_flash(:error, msg)
-        |> redirect(to: ~p"/admin/users")
+      true ->
+        case Users.delete_user(user) do
+          {:ok, _user} ->
+            conn
+            |> put_flash(:info, "User deleted successfully.")
+            |> redirect(to: ~p"/admin/users")
+
+          {:error, msg} ->
+            conn
+            |> put_flash(:error, msg)
+            |> redirect(to: ~p"/admin/users")
+        end
     end
   end
 

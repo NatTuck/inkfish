@@ -7,6 +7,13 @@ defmodule InkfishWeb.SessionController do
     user = Users.get_user_by_email_and_password(email, pass)
 
     if user do
+      # If this is an admin, hand their password to the secret store for the
+      # moment we have it so it can unlock (or bootstrap) the master key and
+      # wrap it for them. Failure never blocks the login.
+      if user.is_admin do
+        _ = Inkfish.Secrets.on_admin_login(user, pass)
+      end
+
       conn
       |> put_session(:user_id, user.id)
       |> put_flash(:info, "Logged in as #{user.email}")

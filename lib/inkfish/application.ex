@@ -27,7 +27,10 @@ defmodule Inkfish.Application do
       Inkfish.Ittys.Sup,
 
       # Path Cache
-      Inkfish.Repo.Cache
+      Inkfish.Repo.Cache,
+
+      # Encrypted secret store (holds the master key in memory when unlocked)
+      Inkfish.Secrets.Server
     ]
 
     children =

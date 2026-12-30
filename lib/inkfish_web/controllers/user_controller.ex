@@ -82,19 +82,39 @@ defmodule InkfishWeb.UserController do
   def update(conn, %{"action" => "update_password", "user" => user_params}) do
     user = conn.assigns.current_user
 
-    case Users.update_user_password(user, user_params) do
-      {:ok, user} ->
-        conn
-        |> put_flash(:info, "Password updated successfully.")
-        |> put_session(:user_return_to, ~p"/users/#{user.id}")
-        |> redirect(to: ~p"/users/#{user}")
+    if user.is_admin and Inkfish.Secrets.locked?() and
+         Inkfish.Secrets.get_wrap(user.id) != nil do
+      conn
+      |> put_flash(
+        :error,
+        "Secret storage is locked; unlock it on the Admin Secrets page before changing your password."
+      )
+      |> redirect(to: ~p"/users/#{user.id}/edit")
+    else
+      case Users.update_user_password(user, user_params) do
+        {:ok, user} ->
+          if user.is_admin do
+            case user_params["password"] do
+              new_pass when is_binary(new_pass) and new_pass != "" ->
+                _ = Inkfish.Secrets.on_password_changed(user, new_pass)
 
-      {:error, pw_changeset} ->
-        conn
-        |> put_flash(:error, "Changing password failed")
-        |> assign(:changeset, Users.change_user(user))
-        |> assign(:password_changeset, pw_changeset)
-        |> render(:edit, user: user)
+              _other ->
+                :ok
+            end
+          end
+
+          conn
+          |> put_flash(:info, "Password updated successfully.")
+          |> put_session(:user_return_to, ~p"/users/#{user.id}")
+          |> redirect(to: ~p"/users/#{user}")
+
+        {:error, pw_changeset} ->
+          conn
+          |> put_flash(:error, "Changing password failed")
+          |> assign(:changeset, Users.change_user(user))
+          |> assign(:password_changeset, pw_changeset)
+          |> render(:edit, user: user)
+      end
     end
   end
 

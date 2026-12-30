@@ -19,6 +19,10 @@ config :inkfish, Inkfish.Repo, migration_timestamps: [type: :utc_datetime]
 
 config :inkfish, Inkfish.AgJobs, resources: [cores: 4, megs: 8192]
 
+# Directory for the encrypted secret store (see Inkfish.Secrets). Defaults to
+# ~/.config/inkfish/secrets, next to the other deployment secrets.
+config :inkfish, :secrets_dir, "~/.config/inkfish/secrets"
+
 # Configures the endpoint
 config :inkfish, InkfishWeb.Endpoint,
   adapter: Bandit.PhoenixAdapter,
