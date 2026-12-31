@@ -29,6 +29,30 @@ Erlang, Elixir, and NodeJS need to be installed somehow. System
 packages from Debian repos are likely to provide the best automatic
 update behavior.
 
+### erlexec on older glibc
+
+The `erlexec` hex dependency ships a prebuilt `priv/exec-port` binary. On
+distros with a glibc older than 2.42 (Debian stable, for example) that binary
+fails at app start:
+
+```
+exec-port: /lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.42' not found
+```
+
+which crashes the app with `{:port_exited_with_status, 1}` from
+`:exec_app.start/2`. The prebuilt binary was built against a newer glibc than
+the one on the machine.
+
+Rebuild the port from source in the dep:
+
+```
+cd deps/erlexec/c_src && make
+```
+
+That writes `deps/erlexec/priv/exec-port`, and `_build/*/lib/erlexec/priv` is
+a symlink to it, so no other step is needed. CI runs on ubuntu-latest and is
+unaffected.
+
 ## Setting up dev environment
 
 Install mise: <https://mise.jdx.dev/getting-started.html>

@@ -77,7 +77,7 @@ jobs:
     - name: Check the JavaScript dependencies for advisories
       # `deepmerge` (low, via jest-config) has no patched release anywhere, so
       # the gate is "nothing above low"; `pnpm audit --prod` is clean on its
-      # own. The two overrides in assets/pnpm-workspace.yaml clear the rest.
+      # own. The overrides in assets/pnpm-workspace.yaml clear the rest.
       run: pnpm --dir assets audit --audit-level=moderate
     - name: Lint JavaScript
       run: pnpm --dir assets lint

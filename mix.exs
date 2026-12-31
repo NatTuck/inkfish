@@ -61,6 +61,7 @@ defmodule Inkfish.MixProject do
       {:tzdata, "~> 1.0"},
       {:mdex, "~> 0.14"},
       {:mdex_gfm, "~> 0.1"},
+      {:mdex_native, "~> 0.5"},
       {:html_sanitize_ex, "~> 1.4"},
       {:inflex, "~> 2.0"},
       {:singleton, "~> 1.3"},
