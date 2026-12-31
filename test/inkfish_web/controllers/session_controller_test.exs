@@ -74,4 +74,62 @@ defmodule InkfishWeb.SessionControllerTest do
     assert redirected_to(conn, 302) == ~p"/"
     assert Secrets.locked?()
   end
+
+  test "a raising secret store hook is logged and does not block login", %{
+    conn: conn
+  } do
+    import Mimic
+    import ExUnit.CaptureLog
+
+    Mimic.copy(Inkfish.Secrets)
+    _admin = admin_user()
+
+    stub(Inkfish.Secrets, :on_admin_login, fn _user, _pass ->
+      raise "boom in hook"
+    end)
+
+    log =
+      capture_log(fn ->
+        conn =
+          post(conn, ~p"/session", %{
+            "email" => "admin@example.com",
+            "password" => "adminpassword123"
+          })
+
+        assert redirected_to(conn, 302) == ~p"/dashboard"
+        assert get_session(conn, :user_id) != nil
+      end)
+
+    assert log =~ "secret store login hook failed"
+    assert log =~ "boom in hook"
+  end
+
+  test "a throwing secret store hook is logged and does not block login", %{
+    conn: conn
+  } do
+    import Mimic
+    import ExUnit.CaptureLog
+
+    Mimic.copy(Inkfish.Secrets)
+    _admin = admin_user()
+
+    stub(Inkfish.Secrets, :on_admin_login, fn _user, _pass ->
+      throw(:nope)
+    end)
+
+    log =
+      capture_log(fn ->
+        conn =
+          post(conn, ~p"/session", %{
+            "email" => "admin@example.com",
+            "password" => "adminpassword123"
+          })
+
+        assert redirected_to(conn, 302) == ~p"/dashboard"
+        assert get_session(conn, :user_id) != nil
+      end)
+
+    assert log =~ "secret store login hook failed"
+    assert log =~ ":nope"
+  end
 end

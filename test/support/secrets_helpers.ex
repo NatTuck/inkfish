@@ -2,9 +2,10 @@ defmodule Inkfish.SecretsHelpers do
   @moduledoc """
   Test-only helpers for the encrypted secret store.
 
-  `reset_for_test/0` forgets the in-memory key and clears the on-disk store and
-  wraps table. It lives here rather than in `Inkfish.Secrets` so it is not
-  compiled into the production release.
+  `setup_dir/1` points the store at a per-test directory and forgets the
+  in-memory key, the wraps table and the on-disk store file. It lives here
+  rather than in `Inkfish.Secrets` so it is not compiled into the production
+  release.
   """
 
   alias Inkfish.Repo

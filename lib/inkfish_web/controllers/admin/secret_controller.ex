@@ -194,7 +194,7 @@ defmodule InkfishWeb.Admin.SecretController do
           conn
           |> put_flash(
             :error,
-            "Could not rotate secret key (#{inspect(reason)}) and rolling the store back to the previous key also failed (#{inspect(rb_reason)}). The store is now encrypted under a key no admin wrap can open; restore the secrets file from backup or re-save every secret after unlocking."
+            "Could not rotate secret key (#{inspect(reason)}) and rolling the store back to the previous key also failed (#{inspect(rb_reason)}). The secrets file is now encrypted under a key no admin wrap can open, so the store cannot be unlocked with any admin password. Restore the secrets file from a backup, or delete it and re-initialize the store (the existing secrets will be lost)."
           )
           |> redirect(to: ~p"/admin/secrets")
 

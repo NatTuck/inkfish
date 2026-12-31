@@ -149,6 +149,12 @@ defmodule Inkfish.Secrets.ServerTest do
 
     old_timeout = Application.get_env(:inkfish, :secrets_call_timeout)
     Application.put_env(:inkfish, :secrets_call_timeout, 10)
+    # Suspending the server makes every call below time out. The messages are
+    # queued in the server's mailbox, so the `{:put, ...}` below actually
+    # executes when `:sys.resume/1` runs in the `after` block -- it re-saves
+    # the secret under the still-current key. That is harmless here because
+    # setup's `on_exit` locks the server and removes the temp dir afterwards,
+    # so the test does not depend on the put being skipped.
     :sys.suspend(Server)
 
     try do

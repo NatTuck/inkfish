@@ -314,14 +314,37 @@ defmodule Inkfish.SecretsTest do
     {admin1, pass1} = admin_fixture()
     {admin2, pass2} = admin_fixture()
     {:ok, :bootstrapped} = Secrets.on_admin_login(admin1, pass1)
-    # Clear the wrap so the store is "initialized" only by its file, then
-    # pretend the file is gone so the bootstrap branch is taken; initialize
-    # still refuses because the real file exists.
+    :ok = Secrets.put("canvas_api_key", "keep-me")
+    # Clear the wraps so `store_initialized?/0` depends only on the store file
+    # (which the stub below hides); admin2 has no wrap, so its login takes the
+    # bootstrap branch.
     Inkfish.Repo.delete_all(Inkfish.Secrets.SecretKeyWrap)
     :ok = Inkfish.Secrets.Server.lock()
-    stub(Inkfish.Secrets.Store, :exists?, fn -> false end)
+
+    # Simulate the race window explicitly. `store_initialized?/0` runs in this
+    # process and must see "no store yet" so the bootstrap branch is taken, but
+    # by the time `Server.initialize/1` runs (in the Server process) the file is
+    # there and it must refuse with :exists rather than wipe the secrets.
+    {:ok, before_doc} = Inkfish.Secrets.Store.load()
+
+    {:ok, counter} = Agent.start_link(fn -> 0 end)
+
+    stub(Inkfish.Secrets.Store, :exists?, fn ->
+      Agent.get_and_update(counter, fn n -> {n > 0, n + 1} end)
+    end)
+
+    # Mimic's private mode only applies stubs to the process that set them, so
+    # the Server process needs an explicit allowance for the second call.
+    Mimic.allow(Inkfish.Secrets.Store, self(), Inkfish.Secrets.Server)
 
     assert {:ok, :race_lost} = Secrets.on_admin_login(admin2, pass2)
+
+    # The existing store was not clobbered: a fresh bootstrap would have
+    # replaced the key check and started with no secrets. (The wraps were
+    # deleted above, so admin1 cannot unlock here; the file is the evidence.)
+    assert {:ok, after_doc} = Inkfish.Secrets.Store.load()
+    assert after_doc.key_check == before_doc.key_check
+    assert Map.has_key?(after_doc.secrets, "canvas_api_key")
   end
 
   test "rotation rolls the store back when the wrap transaction fails" do
@@ -362,5 +385,35 @@ defmodule Inkfish.SecretsTest do
     assert {:ok, "value"} = Secrets.get("canvas_api_key")
     :ok = Inkfish.Secrets.Server.lock()
     assert {:ok, :unlocked} = Secrets.on_admin_login(admin, pass)
+  end
+
+  test "rotation reports both failures when the rollback also fails" do
+    import Mimic
+    Mimic.copy(Inkfish.Repo)
+    Mimic.copy(Inkfish.Secrets.Server)
+
+    {admin, pass} = admin_fixture()
+    {:ok, :bootstrapped} = Secrets.on_admin_login(admin, pass)
+    :ok = Secrets.put("canvas_api_key", "value")
+
+    # The wrap transaction fails, and the attempt to rotate the store back to
+    # the old key fails too. Both reasons must be reported so the caller can
+    # tell the operator the store is now under a key no wrap can open.
+    stub(Inkfish.Repo, :transaction, fn _ -> {:error, :db_down} end)
+
+    stub(Inkfish.Secrets.Server, :rotate, fn key ->
+      n = Process.get(:secret_rotate_calls, 0)
+      Process.put(:secret_rotate_calls, n + 1)
+
+      if n == 0 do
+        Mimic.call_original(Inkfish.Secrets.Server, :rotate, [key])
+      else
+        {:error, :disk_full}
+      end
+    end)
+
+    assert {:error,
+            {:wrap_update_failed_and_rollback_failed, :db_down, :disk_full}} =
+             Secrets.rotate(admin, pass)
   end
 end

@@ -214,34 +214,39 @@ defmodule InkfishWeb.Admin.SecretControllerTest do
 
   test "a stale wrap gets the stale-wrap flash and is dropped", %{conn: conn} do
     _admin = admin_user()
-    _admin2 = insert(:user, email: "admin2@example.com", is_admin: true)
 
-    conn =
+    _admin2 =
+      insert(:user,
+        email: "admin2@example.com",
+        is_admin: true,
+        password: "admin2password123",
+        password_confirmation: "admin2password123",
+        hashed_password: Argon2.hash_pwd_salt("admin2password123")
+      )
+
+    # Unlock as admin, then wrap admin2 for a different key. admin2's wrap is
+    # now stale but it is not the last wrap (admin's wrap still matches), so
+    # unlocking as admin2 takes the :stale_wrap path rather than :wrong_key.
+    _conn =
       conn
       |> login("admin@example.com")
       |> post(~p"/admin/secrets/unlock", %{"password" => "adminpassword123"})
 
-    admin = Inkfish.Users.get_user_by_email!("admin@example.com")
     admin2 = Inkfish.Users.get_user_by_email!("admin2@example.com")
-
-    # Give admin2 a wrap for a different key, so admin (the last wrap) is the
-    # only one left when admin2's stale wrap is checked.
     other_key = Inkfish.Secrets.Crypto.random_key()
     salt = Inkfish.Secrets.Crypto.random_salt()
     params = Inkfish.Secrets.Crypto.argon2_params()
-    kek = Inkfish.Secrets.Crypto.derive_kek("adminpassword123", salt, params)
+    kek = Inkfish.Secrets.Crypto.derive_kek("admin2password123", salt, params)
 
     wrapped =
       Inkfish.Secrets.Crypto.encrypt(
         kek,
         other_key,
-        Inkfish.Secrets.Crypto.wrap_aad(admin.id)
+        Inkfish.Secrets.Crypto.wrap_aad(admin2.id)
       )
 
-    wrap = Secrets.get_wrap(admin.id)
-
-    wrap
-    |> Inkfish.Secrets.SecretKeyWrap.changeset(%{
+    admin2.id
+    |> Inkfish.Secrets.SecretKeyWrap.owned_changeset(%{
       salt: salt,
       nonce: wrapped.nonce,
       ciphertext: wrapped.ciphertext,
@@ -250,20 +255,25 @@ defmodule InkfishWeb.Admin.SecretControllerTest do
       m_cost: params.m_cost,
       parallelism: params.parallelism
     })
-    |> Inkfish.Repo.update!()
+    |> Inkfish.Repo.insert!()
 
-    # admin2 now has no wrap; admin is the last wrap and it is stale.
+    # Lock, then unlock as admin2 with the wrong wrap.
     :ok = Inkfish.Secrets.Server.lock()
 
-    conn =
-      post(conn, ~p"/admin/secrets/unlock", %{"password" => "adminpassword123"})
+    conn2 =
+      build_conn()
+      |> login("admin2@example.com")
+      |> post(~p"/admin/secrets/unlock", %{"password" => "admin2password123"})
 
-    assert redirected_to(conn) == ~p"/admin/secrets"
+    assert redirected_to(conn2) == ~p"/admin/secrets"
 
-    assert Phoenix.Flash.get(conn.assigns[:flash], :error) =~
-             "does not match the current secret store"
+    assert Phoenix.Flash.get(conn2.assigns[:flash], :error) =~
+             "your key wrap is stale"
 
-    assert Secrets.get_wrap(admin.id) != nil
-    assert admin2.id != admin.id
+    assert Secrets.get_wrap(admin2.id) == nil
+
+    assert Secrets.get_wrap(
+             Inkfish.Users.get_user_by_email!("admin@example.com").id
+           ) != nil
   end
 end
