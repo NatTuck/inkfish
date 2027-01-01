@@ -137,10 +137,33 @@ defmodule Inkfish.Users do
       |> Repo.update()
       |> Repo.Cache.updated()
     else
-      user
-      |> User.admin_edit_changeset(attrs)
-      |> Repo.update()
-      |> Repo.Cache.updated()
+      changeset = User.admin_edit_changeset(user, attrs)
+
+      demoting? =
+        user.is_admin and
+          Ecto.Changeset.get_field(changeset, :is_admin) == false
+
+      if demoting? and Inkfish.Secrets.last_wrap_for?(user.id) do
+        {:error,
+         Ecto.Changeset.add_error(
+           changeset,
+           :is_admin,
+           "cannot demote the last admin with a wrapped secret key"
+         )}
+      else
+        result =
+          changeset
+          |> Repo.update()
+          |> Repo.Cache.updated()
+
+        with {:ok, updated} <- result do
+          if user.is_admin and not updated.is_admin do
+            _ = Inkfish.Secrets.remove_wrap(updated)
+          end
+
+          {:ok, updated}
+        end
+      end
     end
   end
 
@@ -166,12 +189,17 @@ defmodule Inkfish.Users do
 
   """
   def delete_user(%User{} = user) do
-    try do
-      Repo.delete(user)
-      |> Repo.Cache.updated()
-    rescue
-      Ecto.ConstraintError ->
-        {:error, "User #{user.email} can't be deleted"}
+    if user.is_admin and Inkfish.Secrets.last_wrap_for?(user.id) do
+      {:error,
+       "User #{user.email} is the last admin with a wrapped secret key and can't be deleted"}
+    else
+      try do
+        Repo.delete(user)
+        |> Repo.Cache.updated()
+      rescue
+        Ecto.ConstraintError ->
+          {:error, "User #{user.email} can't be deleted"}
+      end
     end
   end
 

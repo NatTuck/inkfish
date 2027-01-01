@@ -19,6 +19,10 @@ config :inkfish, Inkfish.Repo, migration_timestamps: [type: :utc_datetime]
 
 config :inkfish, Inkfish.AgJobs, resources: [cores: 4, megs: 8192]
 
+# Directory for the encrypted secret store (see Inkfish.Secrets). Defaults to
+# ~/.config/inkfish/secrets, next to the other deployment secrets.
+config :inkfish, :secrets_dir, "~/.config/inkfish/secrets"
+
 # Configures the endpoint
 config :inkfish, InkfishWeb.Endpoint,
   adapter: Bandit.PhoenixAdapter,
@@ -42,6 +46,11 @@ config :logger, :console,
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
+
+# Never write the secret store's values to the request log. Phoenix's default
+# list is ["password", "token"]; the admin secrets form posts `secret[value]`,
+# whose key does not match either.
+config :phoenix, :filter_parameters, ["password", "token", "secret", "value"]
 
 # Force a default time zone.
 config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase

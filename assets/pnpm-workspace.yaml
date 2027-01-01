@@ -2,5 +2,13 @@ allowBuilds:
   '@parcel/watcher': true
   unrs-resolver: false
 overrides:
-  glob@>=9.0.0 <=14.0.1: ^14.0.2
-  minimatch@>=7.0.0 <11.0.1: ^11.0.1
+  # jest-config/jest-runtime/@jest/reporters require glob ^13.0.6 and
+  # test-exclude requires glob ^10.4.1; no glob below 15.0.14 is free of the
+  # ignore / childrenIgnored advisories.
+  glob@^10.4.1 || ^13.0.6: ^15.0.20
+  # jest-environment-jsdom requires jsdom ^26.1.0, whose parse5 ^7.2.1 and ws
+  # ^8.18.0 have no patched release in those majors.
+  jsdom@^26.1.0: ^29.1.1
+  '@types/jsdom@^21.1.7': ^30.0.0
+  # test-exclude requires minimatch ^10.2.2, and no 10.x is patched.
+  minimatch@^10.2.2: ^11.0.31

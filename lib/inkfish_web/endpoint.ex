@@ -47,7 +47,7 @@ defmodule InkfishWeb.Endpoint do
   plug Plug.Parsers,
     parsers: [
       :urlencoded,
-      {:multipart, length: 50_000_000},
+      {:multipart, length: 50_000_000, file_length: 50_000_000},
       :json
     ],
     pass: ["*/*"],

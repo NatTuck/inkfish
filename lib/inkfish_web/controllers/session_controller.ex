@@ -1,12 +1,38 @@
 defmodule InkfishWeb.SessionController do
   use InkfishWeb, :controller
 
+  require Logger
+
   alias Inkfish.Users
 
   def create(conn, %{"email" => email, "password" => pass}) do
     user = Users.get_user_by_email_and_password(email, pass)
 
     if user do
+      # If this is an admin, hand their password to the secret store for the
+      # moment we have it so it can unlock (or bootstrap) the master key and
+      # wrap it for them. Failure must never block the login, so catch
+      # anything the hook raises.
+      if user.is_admin do
+        try do
+          Inkfish.Secrets.on_admin_login(user, pass)
+        rescue
+          error ->
+            Logger.warning(
+              "secret store login hook failed: #{Exception.message(error)}"
+            )
+
+            :error
+        catch
+          kind, reason ->
+            Logger.warning(
+              "secret store login hook failed: #{inspect(kind)} #{inspect(reason)}"
+            )
+
+            :error
+        end
+      end
+
       conn
       |> put_session(:user_id, user.id)
       |> put_flash(:info, "Logged in as #{user.email}")

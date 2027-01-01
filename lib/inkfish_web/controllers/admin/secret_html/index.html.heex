@@ -1,0 +1,184 @@
+<h1>Admin Secrets</h1>
+
+<p>
+  Secrets are encrypted on disk with a master key that is only held in memory
+  after an admin logs in with their password. Until then the store is locked
+  and anything that needs a secret cannot run. Secret values are write-only:
+  once saved they are never sent back to the browser.
+</p>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h2 class="h4">Status</h2>
+    <p>
+      <strong>Secret storage:</strong>
+      <%= if @status == :unlocked do %>
+        <span class="badge bg-success">Unlocked</span>
+      <% else %>
+        <span class="badge bg-warning text-dark">Locked</span>
+      <% end %>
+    </p>
+
+    <%= if @status == :locked do %>
+      <p class="text-muted">
+        Enter your password to unlock the store (or initialize it, if this is
+        the first time and you are the first admin to do so).
+      </p>
+      <.form
+        for={%{}}
+        action={~p"/admin/secrets/unlock"}
+        method="post"
+        id="unlock-form"
+      >
+        <div class="mb-3">
+          <label for="unlock-password" class="form-label">Your password</label>
+          <input
+            type="password"
+            name="password"
+            id="unlock-password"
+            class="form-control"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+        <button type="submit" class="btn btn-primary">Unlock</button>
+      </.form>
+    <% end %>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h2 class="h4">Secrets</h2>
+    <%= case @secrets do %>
+      <% {:error, reason} -> %>
+        <div class="alert alert-danger">
+          Could not read the secret store: {inspect(reason)}
+        </div>
+      <% [] -> %>
+        <p class="text-muted">No secrets are stored yet.</p>
+      <% items -> %>
+        <table class="table table-striped">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Last updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            <%= for secret <- items do %>
+              <tr>
+                <td>{secret.name}</td>
+                <%= if secret.updated_at do %>
+                  <td class="human-date">{secret.updated_at}</td>
+                <% else %>
+                  <td>—</td>
+                <% end %>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+    <% end %>
+
+    <h3 class="h5">Set a secret</h3>
+    <%= if @status == :unlocked do %>
+      <.form
+        for={%{}}
+        action={~p"/admin/secrets/put"}
+        method="post"
+        id="secret-form"
+      >
+        <div class="mb-3">
+          <label for="secret-name" class="form-label">Name</label>
+          <input
+            type="text"
+            name="secret[name]"
+            id="secret-name"
+            class="form-control"
+            placeholder="canvas_api_key"
+            required
+          />
+        </div>
+        <div class="mb-3">
+          <label for="secret-value" class="form-label">Value</label>
+          <input
+            type="password"
+            name="secret[value]"
+            id="secret-value"
+            class="form-control"
+            autocomplete="off"
+            required
+          />
+        </div>
+        <button type="submit" class="btn btn-primary">Save Secret</button>
+      </.form>
+    <% else %>
+      <p class="text-muted">Unlock the store to add or update secrets.</p>
+    <% end %>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h2 class="h4">Admin key wraps</h2>
+    <p class="text-muted">
+      Each admin with a wrapped key can unlock the store with their password.
+    </p>
+    <table class="table table-striped">
+      <thead>
+        <tr>
+          <th>Admin</th>
+          <th>Has wrapped key</th>
+        </tr>
+      </thead>
+      <tbody>
+        <%= for user <- @admin_users do %>
+          <tr>
+            <td>{user.email}</td>
+            <td>
+              <%= if MapSet.member?(@wrapped_ids, user.id) do %>
+                yes
+              <% else %>
+                no
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h2 class="h4">Rotate master key</h2>
+    <p class="text-muted">
+      Generates a new master key and re-encrypts all stored secrets. All other
+      admins' wrapped keys are invalidated; they regain unlock ability by
+      logging in with their password while the store is unlocked.
+    </p>
+    <%= if @status == :unlocked do %>
+      <.form
+        for={%{}}
+        action={~p"/admin/secrets/rotate"}
+        method="post"
+        id="rotate-form"
+      >
+        <div class="mb-3">
+          <label for="rotate-password" class="form-label">Your password</label>
+          <input
+            type="password"
+            name="password"
+            id="rotate-password"
+            class="form-control"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+        <button type="submit" class="btn btn-danger">Rotate Key</button>
+      </.form>
+    <% else %>
+      <p class="text-muted">Unlock the store to rotate the key.</p>
+    <% end %>
+  </div>
+</div>

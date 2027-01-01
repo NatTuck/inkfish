@@ -190,6 +190,11 @@ defmodule InkfishWeb.Router do
 
     get("/tools", ToolsController, :index)
     post("/tools/fix_active_subs", ToolsController, :fix_active_subs)
+
+    get("/secrets", SecretController, :index)
+    post("/secrets/unlock", SecretController, :unlock)
+    post("/secrets/put", SecretController, :put_secret)
+    post("/secrets/rotate", SecretController, :rotate)
   end
 
   scope "/ajax", InkfishWeb, as: :ajax do
