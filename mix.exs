@@ -79,7 +79,17 @@ defmodule Inkfish.MixProject do
       {:phoenix_live_reload, "~> 1.2", only: :dev},
       {:phoenix_copy, "~> 0.1.3", runtime: Mix.env() == :dev},
       {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},
-      {:dart_sass, "~> 0.8", runtime: Mix.env() == :dev},
+      # TODO: back to the hex release once a version after 0.8.0 ships. Since
+      # 2026-12-28 github.com serves a longer certificate chain, which the
+      # `depth: 2` in 0.8.0's downloader rejects with
+      # {:bad_cert, :max_path_length_reached}, breaking `mix sass` and the
+      # CI "Compile assets" step. This is the fix for CargoSense/dart_sass#70;
+      # the `depth: 1` is what makes Mix fetch that PR commit by sha.
+      {:dart_sass,
+       github: "CargoSense/dart_sass",
+       ref: "c76bbe0d0cd96f15ef0890db0d78697bed16c3fa",
+       depth: 1,
+       runtime: Mix.env() == :dev},
       {:ex_machina, "~> 2.7", only: :test},
       {:phoenix_test_playwright, "~> 0.19", only: :test},
       {:floki, ">= 0.30.0", only: :test},

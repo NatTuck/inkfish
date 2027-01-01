@@ -7,7 +7,7 @@
   "comeonin": {:hex, :comeonin, "5.5.1", "5113e5f3800799787de08a6e0db307133850e635d34e9fab23c70b6501669510", [:mix], [], "hexpm", "65aac8f19938145377cee73973f192c5645873dcf550a8a6b18187d17c13ccdb"},
   "cpu_info": {:hex, :cpu_info, "0.2.2", "b3adfe30327aa94af7691b8ad668446115d95645475bc90998f80e921f2f20cb", [:mix], [], "hexpm", "ddd5be7c661ed719dd748bb4e32100c7b71bd797668e3bd451e19ff6cfba40fa"},
   "csv": {:hex, :csv, "3.2.2", "452f96414b39a176b7c390af6d8b78f15130dc6167fe3b836729131f515d843e", [:mix], [], "hexpm", "cbf256ff74a3fa01d9ec420d07b19c90d410ed9fe5b6d6e1bc7662edf35bc574"},
-  "dart_sass": {:hex, :dart_sass, "0.8.0", "7d83b799d59fd8a66d3960f645a42ad8336033f6bf7c1e1727feb66968075865", [:mix], [], "hexpm", "b94134350efd4c070810e246bdedf65817abc5853f3aa056c3a547b8aab66bb2"},
+  "dart_sass": {:git, "https://github.com/CargoSense/dart_sass.git", "c76bbe0d0cd96f15ef0890db0d78697bed16c3fa", [ref: "c76bbe0d0cd96f15ef0890db0d78697bed16c3fa", depth: 1]},
   "date_time_parser": {:hex, :date_time_parser, "1.2.1", "5bc272b064d21e969c1a15ab406f65767b03fb0825b69dbfd5fc3e8980cdcd05", [:mix], [{:kday, "~> 1.0", [hex: :kday, repo: "hexpm", optional: false]}], "hexpm", "477333e15db3c9031e9281634ce8ae4fd505d0c8e51b9fa51b68933a0e5fed92"},
   "db_connection": {:hex, :db_connection, "2.10.3", "9d641d9cb56ed7cd03d0f5520b64f023f8c9a2531944991c952aa38e8afd5405", [:mix], [{:telemetry, "~> 0.4 or ~> 1.0", [hex: :telemetry, repo: "hexpm", optional: false]}], "hexpm", "ff441940bfd9ef5cced632e0e36d4ac823abeb9cae2767203fb9b4ccd1bd83cb"},
   "decimal": {:hex, :decimal, "3.2.1", "32ac83ab7c5e4d6f023886f95c68679d867d688fda3b3ce943f1c02b7397773a", [:mix], [], "hexpm", "d965b1477e3265351fa10f545c318b057254873bee9b86b26e9ed5c474483c75"},
