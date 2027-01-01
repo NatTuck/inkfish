@@ -16,6 +16,9 @@ can fix it. All JS / Browser stuff should be under the ./assets directory.
 users unless there's some clear reason to hide them. And especially for logged-in
 users a generic "security" thought is never sufficient, we need a concrete and
 applicable security reason to hide anything.
+- We prefer fewer pull requests. A feature or bundle of features plus any fixes
+we discover during implementation all go in *one* final feature branch and one
+PR.
 
 ## Project guidelines
 
